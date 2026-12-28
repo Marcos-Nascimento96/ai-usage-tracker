@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Popula o sistema pela API: 18 eventos válidos e 3 inválidos.
+# Popula o sistema pela API: 18 eventos válidos, 3 inválidos e 1 duplicado.
 # Cada execução cria eventos novos. Para zerar os dados: docker compose down
 set -euo pipefail
 
 API_URL="${API_URL:-http://localhost:8080}"
 NOW=$(date +%s)
 count=0
+last_event=""
 
 # Data em UTC, N horas atrás. O "date" do Linux usa -d e o do macOS usa -r.
 hours_ago() {
@@ -31,7 +32,8 @@ event() {
   count=$((count + 1))
   local id
   id=$(printf '%08x-0000-4000-8000-%012x' "$NOW" "$count")
-  post 201 "{\"event_id\":\"$id\",\"developer_id\":\"$2\",\"tool\":\"$3\",\"quantity\":$4,\"cost_usd\":$5,\"timestamp\":\"$(hours_ago "$1")\"}"
+  last_event="{\"event_id\":\"$id\",\"developer_id\":\"$2\",\"tool\":\"$3\",\"quantity\":$4,\"cost_usd\":$5,\"timestamp\":\"$(hours_ago "$1")\"}"
+  post 201 "$last_event"
 }
 
 echo "== Eventos válidos (201) =="
@@ -62,6 +64,10 @@ echo "== Eventos inválidos (400) =="
 post 400 '{"event_id":"abc","developer_id":"dev-123","tool":"chatgpt","quantity":0,"cost_usd":1,"timestamp":"2026-12-15T10:30:00Z"}'
 post 400 '{"event_id":"8f14e45f-ceea-4c6a-a1b2-3d4e5f6a7b8c","developer_id":"","tool":"devin","quantity":1,"cost_usd":-5,"timestamp":"2099-01-01T00:00:00Z"}'
 post 400 '{}'
+
+echo
+echo "== Evento duplicado (409) =="
+post 409 "$last_event"
 
 echo
 echo "Pronto: $count eventos criados. Veja http://localhost:4200 com dev-123, dev-456 ou dev-789."
