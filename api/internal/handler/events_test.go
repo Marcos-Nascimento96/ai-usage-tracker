@@ -10,14 +10,17 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"ai-usage-tracker/api/internal/service"
 )
 
 // fakeStore guarda os eventos em memória ou falha com o erro configurado.
 type fakeStore struct {
-	saved []service.Event
-	err   error
+	saved    []service.Event
+	err      error
+	gotLimit int
+	gotMonth time.Time
 }
 
 func (f *fakeStore) Save(_ context.Context, event service.Event) error {
@@ -26,6 +29,16 @@ func (f *fakeStore) Save(_ context.Context, event service.Event) error {
 	}
 	f.saved = append(f.saved, event)
 	return nil
+}
+
+func (f *fakeStore) ListRecent(_ context.Context, _ string, limit int) ([]service.Event, error) {
+	f.gotLimit = limit
+	return f.saved, f.err
+}
+
+func (f *fakeStore) ListMonth(_ context.Context, _ string, month time.Time) ([]service.Event, error) {
+	f.gotMonth = month
+	return f.saved, f.err
 }
 
 const validBody = `{

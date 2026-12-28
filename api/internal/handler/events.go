@@ -18,20 +18,18 @@ func (h *Handler) createEvent(w http.ResponseWriter, r *http.Request) {
 	var in service.EventInput
 	body := http.MaxBytesReader(w, r.Body, maxBodyBytes)
 	if err := json.NewDecoder(body).Decode(&in); err != nil {
-		h.writeJSON(w, http.StatusBadRequest, errorsResponse{[]service.FieldError{decodeError(err)}})
+		h.writeInvalid(w, decodeError(err))
 		return
 	}
 
 	event, err := h.events.Register(r.Context(), in)
 	var invalid *service.ValidationError
 	if errors.As(err, &invalid) {
-		h.writeJSON(w, http.StatusBadRequest, errorsResponse{invalid.Fields})
+		h.writeInvalid(w, invalid.Fields...)
 		return
 	}
 	if err != nil {
-		// O detalhe vai para o log; o cliente recebe só uma mensagem genérica.
-		h.log.Error("falha ao registrar evento", "error", err)
-		h.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "erro interno"})
+		h.writeInternalError(w, "falha ao registrar evento", err)
 		return
 	}
 	h.writeJSON(w, http.StatusCreated, event)
