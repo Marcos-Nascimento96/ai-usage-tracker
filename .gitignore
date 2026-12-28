@@ -1,0 +1,16 @@
+# Go
+/api/bin/
+*.exe
+*.test
+*.out
+
+# Angular / Node
+node_modules/
+dist/
+.angular/
+
+# Ambiente e editor
+.env
+.idea/
+.vscode/
+.DS_Store

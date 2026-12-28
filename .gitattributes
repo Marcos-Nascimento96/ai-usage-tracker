@@ -1,0 +1,3 @@
+* text=auto
+# Scripts rodam em containers Linux: CRLF do Windows quebraria a execução
+*.sh text eol=lf
