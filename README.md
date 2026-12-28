@@ -42,7 +42,7 @@ cd frontend && npm ci && npm test -- --watch=false
 Sem Go instalado, a partir da raiz do projeto:
 
 ```bash
-docker run --rm -v "$PWD/api:/src" -w /src golang:1.27-alpine go test ./...
+docker run --rm $(docker build -q --target build api) go test ./...
 ```
 
 Os testes cobrem a validação do evento, o cálculo do resumo, os status HTTP, a ordem da chave do DynamoDB, o service do Angular e os estados da tela.
