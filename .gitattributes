@@ -1,3 +1,2 @@
-* text=auto
-# Scripts rodam em containers Linux: CRLF do Windows quebraria a execução
-*.sh text eol=lf
+# LF em tudo: scripts .sh com CRLF do Windows quebram nos containers Linux
+* text=auto eol=lf
