@@ -3,6 +3,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -28,28 +29,32 @@ type item struct {
 	Timestamp   time.Time `dynamodbav:"timestamp"`
 }
 
-// Events lê e grava eventos de consumo na tabela do DynamoDB.
+// Events lê e grava eventos de consumo no DynamoDB.
 type Events struct {
-	client *dynamodb.Client
-	table  string
+	client   *dynamodb.Client
+	table    string
+	idsTable string // guarda os event_id já registrados
 }
 
-func NewEvents(client *dynamodb.Client, table string) *Events {
-	return &Events{client: client, table: table}
+func NewEvents(client *dynamodb.Client, table, idsTable string) *Events {
+	return &Events{client: client, table: table, idsTable: idsTable}
 }
 
-// Ping confirma que o DynamoDB responde e que a tabela existe.
+// Ping confirma que o DynamoDB responde e que as tabelas existem.
 func (r *Events) Ping(ctx context.Context) error {
-	_, err := r.client.DescribeTable(ctx, &dynamodb.DescribeTableInput{
-		TableName: aws.String(r.table),
-	})
-	if err != nil {
-		return fmt.Errorf("consultar tabela %q: %w", r.table, err)
+	for _, table := range []string{r.table, r.idsTable} {
+		_, err := r.client.DescribeTable(ctx, &dynamodb.DescribeTableInput{
+			TableName: aws.String(table),
+		})
+		if err != nil {
+			return fmt.Errorf("consultar tabela %q: %w", table, err)
+		}
 	}
 	return nil
 }
 
-// Save grava o evento na tabela.
+// Save grava o evento e reserva o event_id em uma única transação: ou as duas
+// gravações acontecem, ou nenhuma. Se o ID já existir, retorna ErrDuplicateEvent.
 func (r *Events) Save(ctx context.Context, event service.Event) error {
 	av, err := attributevalue.MarshalMap(item{
 		DeveloperID: event.DeveloperID,
@@ -63,14 +68,42 @@ func (r *Events) Save(ctx context.Context, event service.Event) error {
 	if err != nil {
 		return fmt.Errorf("converter evento %s: %w", event.EventID, err)
 	}
-	_, err = r.client.PutItem(ctx, &dynamodb.PutItemInput{
-		TableName: aws.String(r.table),
-		Item:      av,
+	_, err = r.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{
+		TransactItems: []types.TransactWriteItem{
+			{Put: &types.Put{
+				TableName: aws.String(r.idsTable),
+				Item: map[string]types.AttributeValue{
+					"event_id": &types.AttributeValueMemberS{Value: event.EventID},
+				},
+				ConditionExpression: aws.String("attribute_not_exists(event_id)"),
+			}},
+			{Put: &types.Put{
+				TableName: aws.String(r.table),
+				Item:      av,
+			}},
+		},
 	})
+	if isDuplicate(err) {
+		return service.ErrDuplicateEvent
+	}
 	if err != nil {
 		return fmt.Errorf("gravar evento %s: %w", event.EventID, err)
 	}
 	return nil
+}
+
+// isDuplicate informa se a transação foi cancelada porque o event_id já existia.
+func isDuplicate(err error) bool {
+	var canceled *types.TransactionCanceledException
+	if !errors.As(err, &canceled) {
+		return false
+	}
+	for _, reason := range canceled.CancellationReasons {
+		if aws.ToString(reason.Code) == "ConditionalCheckFailed" {
+			return true
+		}
+	}
+	return false
 }
 
 // eventKey ordena por data; o event_id diferencia eventos no mesmo instante.

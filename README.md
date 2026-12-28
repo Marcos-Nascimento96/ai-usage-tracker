@@ -45,13 +45,13 @@ Sem Go instalado, a partir da raiz do projeto:
 docker run --rm $(docker build -q --target build api) go test ./...
 ```
 
-Os testes cobrem a validação do evento, o cálculo do resumo, os status HTTP, a ordem da chave do DynamoDB, o service do Angular e os estados da tela.
+Os testes cobrem a validação do evento, o cálculo do resumo, os status HTTP, a recusa de duplicados, a ordem da chave do DynamoDB, o service do Angular e os estados da tela.
 
 ## API
 
 | Endpoint | Resposta |
 |---|---|
-| `POST /events` | `201` com o evento gravado, ou `400` com todos os erros de validação |
+| `POST /events` | `201` com o evento gravado, `400` com todos os erros de validação ou `409` se o `event_id` já existir |
 | `GET /developers/{id}/events?limit=20` | Eventos do mais recente para o mais antigo. `limit` de 1 a 100 |
 | `GET /developers/{id}/summary?month=2026-12` | Resumo do mês. Sem `month`, usa o mês corrente em UTC |
 | `GET /health` | `200` se a API acessa a tabela, ou `503` |
@@ -65,6 +65,8 @@ curl -i -X POST http://localhost:8080/events \
   -H 'Content-Type: application/json' \
   -d '{"event_id":"8f14e45f-ceea-4c6a-a1b2-3d4e5f6a7b8c","developer_id":"dev-123","tool":"devin","quantity":12.5,"cost_usd":28.13,"timestamp":"2026-12-15T10:30:00Z"}'
 ```
+
+Repetir o mesmo comando responde `409`, porque o `event_id` já foi registrado.
 
 Um evento inválido recebe todos os erros de uma vez:
 
@@ -110,16 +112,18 @@ O `service` não conhece HTTP nem DynamoDB. Ele define a interface de que precis
 
 ## Modelagem do DynamoDB
 
+### Tabela de eventos: `usage-events`
+
 | Chave | Valor | Exemplo |
 |---|---|---|
 | Partição | `developer_id` | `dev-123` |
 | Ordenação | `event_key` = `timestamp#event_id` | `2026-12-15T10:30:00.000000000Z#8f14e45f-...` |
 
-**Por que essas chaves:** todas as consultas são de uma pessoa, e a data vem primeiro na chave de ordenação. Assim, uma única tabela atende às três consultas, sem índice extra e sem `Scan`.
+**Por que essas chaves:** todas as consultas são de uma pessoa, e a data vem primeiro na chave de ordenação. Assim, esta tabela atende às três consultas do case, sem índice extra e sem `Scan`.
 
 | Consulta | Como é feita |
 |---|---|
-| Gravar um evento | `PutItem` |
+| Gravar um evento | `TransactWriteItems`, junto com o ID (veja abaixo) |
 | Listar os mais recentes | `Query` pela pessoa, em ordem decrescente e com limite |
 | Eventos de um mês | `Query` pela pessoa com `begins_with(event_key, "2026-12")` |
 
@@ -127,12 +131,21 @@ O `service` não conhece HTTP nem DynamoDB. Ele define a interface de que precis
 - **Data em UTC e com tamanho fixo:** o DynamoDB ordena essa chave como texto, então tamanhos diferentes quebrariam a ordem.
 - **Todas as páginas são lidas no resumo:** cada resposta do DynamoDB traz no máximo 1 MB.
 
+### Tabela de IDs: `usage-event-ids`
+
+Guarda só o `event_id`, que é a chave de partição, e serve para recusar eventos duplicados.
+
+**Por que outra tabela:** o DynamoDB só garante unicidade pela chave completa. Na tabela de eventos, o mesmo `event_id` com outra data ou pessoa seria uma chave diferente e entraria de novo.
+
+As duas gravações acontecem em uma transação, com a condição `attribute_not_exists(event_id)`. Se o ID já existir, nada é gravado e a API responde `409`. Consultar antes de gravar não bastaria, porque dois envios simultâneos poderiam passar pela consulta ao mesmo tempo.
+
 ## Decisões
 
 | Decisão | Motivo |
 |---|---|
 | Mês calculado em UTC | Uma regra só para todos. Um evento às 22h do dia 30/11 em Brasília conta em dezembro |
 | Resumo calculado a cada consulta | Simples e sempre correto. Com muito volume, eu guardaria totais por mês |
+| Duplicado recusado com transação | Impede contar duas vezes, mesmo com envios simultâneos. Em troca, a escrita custa mais do que um `PutItem` |
 | Arredondamento só no fim da soma | Arredondar cada evento faria sumir custos menores que um centavo |
 | `404` para mês sem dados | Segue a regra do case para pessoa sem dados. A tela mostra uma mensagem, e não um erro |
 | `400` para `limit` acima de 100 | Melhor avisar do que ajustar em silêncio |
@@ -140,11 +153,10 @@ O `service` não conhece HTTP nem DynamoDB. Ele define a interface de que precis
 | Proxy no nginx | Tela e API ficam na mesma origem para o navegador, sem CORS |
 | LocalStack fixado em `4.9.2` | A versão mais recente exige token de conta |
 
-A API é configurada por variáveis de ambiente, definidas no `docker-compose.yml`: `PORT`, `TABLE_NAME`, `DYNAMODB_ENDPOINT` e as `AWS_*` padrão do SDK.
+A API é configurada por variáveis de ambiente, definidas no `docker-compose.yml`: `PORT`, `TABLE_NAME`, `EVENT_IDS_TABLE_NAME`, `DYNAMODB_ENDPOINT` e as `AWS_*` padrão do SDK.
 
 ## Limitações e próximos passos
 
-- **Evento duplicado:** reenviar o mesmo evento não duplica, mas o mesmo `event_id` com outra data ou pessoa cria outro registro. Eu gravaria, na mesma transação, um item de controle por `event_id` e responderia `409`.
 - **Tipo de dado errado:** um texto em `quantity`, por exemplo, retorna só esse erro, porque a leitura do JSON falha antes da validação.
 - **Testes de integração:** o acesso ao DynamoDB foi verificado manualmente. Eu automatizaria com o LocalStack em um pipeline de CI.
 - **Paginação:** a listagem mostra no máximo 100 eventos.

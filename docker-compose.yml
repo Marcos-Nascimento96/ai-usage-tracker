@@ -8,10 +8,11 @@ services:
       SERVICES: dynamodb
       AWS_DEFAULT_REGION: us-east-1
       TABLE_NAME: usage-events
+      EVENT_IDS_TABLE_NAME: usage-event-ids
     volumes:
       - ./infra/localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
     healthcheck:
-      # Saudável só quando a tabela existe, para a API não subir antes dela
+      # Saudável só quando a última tabela existe, para a API não subir antes
       test: ["CMD-SHELL", "awslocal dynamodb describe-table --table-name $$TABLE_NAME"]
       interval: 5s
       timeout: 10s
@@ -24,6 +25,7 @@ services:
     environment:
       PORT: "8080"
       TABLE_NAME: usage-events
+      EVENT_IDS_TABLE_NAME: usage-event-ids
       DYNAMODB_ENDPOINT: http://localstack:4566
       AWS_REGION: us-east-1
       # Credenciais fictícias: o LocalStack não valida, mas o SDK exige

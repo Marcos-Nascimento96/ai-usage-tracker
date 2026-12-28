@@ -28,6 +28,10 @@ func (h *Handler) createEvent(w http.ResponseWriter, r *http.Request) {
 		h.writeInvalid(w, invalid.Fields...)
 		return
 	}
+	if errors.Is(err, service.ErrDuplicateEvent) {
+		h.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		h.writeInternalError(w, "falha ao registrar evento", err)
 		return
