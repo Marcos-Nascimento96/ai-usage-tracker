@@ -2,12 +2,20 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
 )
+
+// ErrNoData indica que a pessoa não tem eventos no período consultado.
+var ErrNoData = errors.New("nenhum evento encontrado")
 
 // EventStore é o que as regras de negócio precisam do banco.
 type EventStore interface {
 	Save(ctx context.Context, event Event) error
+	// ListRecent retorna até limit eventos, do mais recente para o mais antigo.
+	ListRecent(ctx context.Context, developerID string, limit int) ([]Event, error)
+	// ListMonth retorna todos os eventos do mês.
+	ListMonth(ctx context.Context, developerID string, month time.Time) ([]Event, error)
 }
 
 // Events reúne as operações sobre eventos de consumo.
@@ -29,4 +37,28 @@ func (s *Events) Register(ctx context.Context, in EventInput) (Event, error) {
 		return Event{}, err
 	}
 	return event, nil
+}
+
+// Recent lista os últimos eventos da pessoa, ou ErrNoData se não houver.
+func (s *Events) Recent(ctx context.Context, developerID string, limit int) ([]Event, error) {
+	events, err := s.store.ListRecent(ctx, developerID, limit)
+	if err != nil {
+		return nil, err
+	}
+	if len(events) == 0 {
+		return nil, ErrNoData
+	}
+	return events, nil
+}
+
+// Summary resume o consumo da pessoa no mês, ou ErrNoData se não houver.
+func (s *Events) Summary(ctx context.Context, developerID string, month time.Time) (Summary, error) {
+	events, err := s.store.ListMonth(ctx, developerID, month)
+	if err != nil {
+		return Summary{}, err
+	}
+	if len(events) == 0 {
+		return Summary{}, ErrNoData
+	}
+	return summarize(developerID, month, events), nil
 }

@@ -31,6 +31,8 @@ func New(events *service.Events, db Pinger, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", h.health)
 	mux.HandleFunc("POST /events", h.createEvent)
+	mux.HandleFunc("GET /developers/{id}/events", h.listEvents)
+	mux.HandleFunc("GET /developers/{id}/summary", h.monthSummary)
 
 	return logRequests(log, mux)
 }
@@ -53,4 +55,15 @@ func (h *Handler) writeJSON(w http.ResponseWriter, status int, body any) {
 	if err := json.NewEncoder(w).Encode(body); err != nil {
 		h.log.Error("falha ao escrever resposta", "error", err)
 	}
+}
+
+// writeInvalid responde 400 com a lista de erros.
+func (h *Handler) writeInvalid(w http.ResponseWriter, errs ...service.FieldError) {
+	h.writeJSON(w, http.StatusBadRequest, errorsResponse{errs})
+}
+
+// writeInternalError deixa o detalhe no log; o cliente recebe só uma mensagem genérica.
+func (h *Handler) writeInternalError(w http.ResponseWriter, message string, err error) {
+	h.log.Error(message, "error", err)
+	h.writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "erro interno"})
 }
