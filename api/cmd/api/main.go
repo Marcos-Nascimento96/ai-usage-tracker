@@ -13,6 +13,7 @@ import (
 
 	"ai-usage-tracker/api/internal/handler"
 	"ai-usage-tracker/api/internal/repository"
+	"ai-usage-tracker/api/internal/service"
 )
 
 func main() {
@@ -39,7 +40,7 @@ func run(log *slog.Logger) error {
 
 	server := &http.Server{
 		Addr:              ":" + getenv("PORT", "8080"),
-		Handler:           handler.New(events, log),
+		Handler:           handler.New(service.NewEvents(events), events, log),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Info("API no ar", "addr", server.Addr)

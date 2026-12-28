@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"ai-usage-tracker/api/internal/service"
 )
 
 const healthTimeout = 2 * time.Second
@@ -17,16 +19,18 @@ type Pinger interface {
 }
 
 type Handler struct {
-	db  Pinger
-	log *slog.Logger
+	events *service.Events
+	db     Pinger
+	log    *slog.Logger
 }
 
 // New monta as rotas da API, já com o log de requisições.
-func New(db Pinger, log *slog.Logger) http.Handler {
-	h := &Handler{db: db, log: log}
+func New(events *service.Events, db Pinger, log *slog.Logger) http.Handler {
+	h := &Handler{events: events, db: db, log: log}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", h.health)
+	mux.HandleFunc("POST /events", h.createEvent)
 
 	return logRequests(log, mux)
 }
