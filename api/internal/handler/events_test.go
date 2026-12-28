@@ -15,7 +15,8 @@ import (
 	"ai-usage-tracker/api/internal/service"
 )
 
-// fakeStore guarda os eventos em memória ou falha com o erro configurado.
+// fakeStore guarda os eventos em memória, recusa event_id repetido
+// ou falha com o erro configurado.
 type fakeStore struct {
 	saved    []service.Event
 	err      error
@@ -26,6 +27,11 @@ type fakeStore struct {
 func (f *fakeStore) Save(_ context.Context, event service.Event) error {
 	if f.err != nil {
 		return f.err
+	}
+	for _, saved := range f.saved {
+		if saved.EventID == event.EventID {
+			return service.ErrDuplicateEvent
+		}
 	}
 	f.saved = append(f.saved, event)
 	return nil
@@ -68,6 +74,22 @@ func TestCreateEventSavesValidEvent(t *testing.T) {
 	}
 	if len(store.saved) != 1 || store.saved[0].DeveloperID != "dev-123" {
 		t.Errorf("eventos gravados = %+v, esperado um de dev-123", store.saved)
+	}
+}
+
+func TestCreateEventRejectsDuplicate(t *testing.T) {
+	store := &fakeStore{}
+	postEvent(store, validBody)
+
+	// Outra data e o ID em maiúsculas: continua sendo o mesmo evento.
+	repeated := strings.NewReplacer("12-15", "12-10", "8f14e45f", "8F14E45F").Replace(validBody)
+	rec := postEvent(store, repeated)
+
+	if rec.Code != http.StatusConflict {
+		t.Errorf("status = %d, esperado 409; corpo: %s", rec.Code, rec.Body)
+	}
+	if len(store.saved) != 1 {
+		t.Errorf("eventos gravados = %d, esperado 1", len(store.saved))
 	}
 }
 

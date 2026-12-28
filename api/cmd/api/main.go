@@ -36,7 +36,11 @@ func run(log *slog.Logger) error {
 			o.BaseEndpoint = aws.String(endpoint)
 		}
 	})
-	events := repository.NewEvents(client, getenv("TABLE_NAME", "usage-events"))
+	events := repository.NewEvents(
+		client,
+		getenv("TABLE_NAME", "usage-events"),
+		getenv("EVENT_IDS_TABLE_NAME", "usage-event-ids"),
+	)
 
 	server := &http.Server{
 		Addr:              ":" + getenv("PORT", "8080"),
