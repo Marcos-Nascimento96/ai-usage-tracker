@@ -1,0 +1,42 @@
+<main>
+  <h1>AI Usage Tracker</h1>
+
+  <form (ngSubmit)="search()">
+    <label>
+      ID da pessoa desenvolvedora
+      <input name="developerId" [(ngModel)]="developerId" placeholder="dev-123" required />
+    </label>
+    <label>
+      Mês
+      <input name="month" type="month" [(ngModel)]="month" required />
+    </label>
+    <button type="submit" [disabled]="state().status === 'loading'">Consultar</button>
+  </form>
+
+  @let current = state();
+  @switch (current.status) {
+    @case ('idle') {
+      <p class="message">Informe um ID para ver o consumo.</p>
+    }
+    @case ('loading') {
+      <p class="message" role="status">Carregando...</p>
+    }
+    @case ('empty') {
+      <p class="message">Nenhum evento encontrado para esta pessoa.</p>
+    }
+    @case ('error') {
+      <p class="message error" role="alert">
+        Não foi possível consultar o consumo. Tente novamente.
+      </p>
+    }
+    @case ('loaded') {
+      @if (current.summary; as summary) {
+        <app-summary-cards [summary]="summary" />
+        <app-tool-table [byTool]="summary.by_tool" />
+      } @else {
+        <p class="message">Nenhum consumo no mês selecionado.</p>
+      }
+      <app-events-table [events]="current.events" />
+    }
+  }
+</main>
