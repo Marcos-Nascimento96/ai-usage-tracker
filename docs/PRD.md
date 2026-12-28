@@ -15,7 +15,7 @@ Registrar eventos de consumo e mostrar, por pessoa e por mês, quanto foi gasto 
 | 4 | Tela Angular e seed | Os dados do seed aparecem na tela |
 | 5 | README e ensaio | O projeto roda a partir de um clone limpo |
 
-Se sobrar tempo: responder `409` para `event_id` repetido.
+Diferencial, feito depois dos essenciais: responder `409` para `event_id` repetido.
 
 ## Fora do escopo
 Login, edição ou exclusão de eventos, paginação, OpenAPI e deploy em nuvem.
@@ -25,6 +25,7 @@ Login, edição ou exclusão de eventos, paginação, OpenAPI e deploy em nuvem.
 |---|---|---|
 | Chave de partição | `developer_id` | Todas as consultas são por pessoa |
 | Chave de ordenação | `event_key` = `timestamp#event_id` | Ordena por data, filtra por mês e diferencia eventos no mesmo instante |
+| Evento duplicado | Tabela só de `event_id`, gravada na mesma transação | A chave dos eventos inclui data e pessoa, então não garante ID único |
 | Datas | UTC em formato de tamanho fixo | A ordenação do DynamoDB é por texto |
 | Mês sem dados | `404` | O case pede 404 para pessoa sem dados; a tela mostra "vazio" |
 | `limit` inválido ou acima de 100 | `400` | Melhor avisar do que ajustar em silêncio |
