@@ -1,0 +1,113 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"ai-usage-tracker/api/internal/service"
+)
+
+// fakeStore guarda os eventos em memória ou falha com o erro configurado.
+type fakeStore struct {
+	saved []service.Event
+	err   error
+}
+
+func (f *fakeStore) Save(_ context.Context, event service.Event) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.saved = append(f.saved, event)
+	return nil
+}
+
+const validBody = `{
+	"event_id": "8f14e45f-ceea-4c6a-a1b2-3d4e5f6a7b8c",
+	"developer_id": "dev-123",
+	"tool": "devin",
+	"quantity": 12.5,
+	"cost_usd": 28.13,
+	"timestamp": "2025-12-15T10:30:00Z"
+}`
+
+func postEvent(store *fakeStore, body string) *httptest.ResponseRecorder {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	api := New(service.NewEvents(store), fakeDB{}, log)
+	rec := httptest.NewRecorder()
+	api.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(body)))
+	return rec
+}
+
+func TestCreateEventSavesValidEvent(t *testing.T) {
+	store := &fakeStore{}
+
+	rec := postEvent(store, validBody)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, esperado 201; corpo: %s", rec.Code, rec.Body)
+	}
+	if len(store.saved) != 1 || store.saved[0].DeveloperID != "dev-123" {
+		t.Errorf("eventos gravados = %+v, esperado um de dev-123", store.saved)
+	}
+}
+
+func TestCreateEventRejectsInvalidBody(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		wantFields []string
+	}{
+		{
+			"vários campos inválidos",
+			strings.NewReplacer(`"devin"`, `"chatgpt"`, `12.5`, `0`).Replace(validBody),
+			[]string{"tool", "quantity"},
+		},
+		{"tipo errado", strings.Replace(validBody, `12.5`, `"doze"`, 1), []string{"quantity"}},
+		{"JSON malformado", `{"event_id":`, []string{"body"}},
+		{"corpo vazio", ``, []string{"body"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &fakeStore{}
+
+			rec := postEvent(store, tt.body)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, esperado 400", rec.Code)
+			}
+			var got errorsResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("resposta não é JSON: %v", err)
+			}
+			if len(got.Errors) != len(tt.wantFields) {
+				t.Fatalf("erros = %+v, esperado campos %v", got.Errors, tt.wantFields)
+			}
+			for i, field := range tt.wantFields {
+				if got.Errors[i].Field != field {
+					t.Errorf("campo %d = %q, esperado %q", i, got.Errors[i].Field, field)
+				}
+			}
+			if len(store.saved) != 0 {
+				t.Error("evento inválido não deveria ser gravado")
+			}
+		})
+	}
+}
+
+func TestCreateEventHidesInternalError(t *testing.T) {
+	rec := postEvent(&fakeStore{err: errors.New("senha do banco")}, validBody)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, esperado 500", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "senha") {
+		t.Errorf("resposta expõe detalhe interno: %s", rec.Body)
+	}
+}
