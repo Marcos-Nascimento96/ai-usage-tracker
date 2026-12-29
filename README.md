@@ -174,7 +174,7 @@ Usei o **Claude Code** em todo o projeto. Propus trabalhar com um PRD, um plano 
 
 1. **Análise:** antes de criar qualquer arquivo, pedi o levantamento do case e o planejamento.
 2. **PRD:** o escopo, o que fica de fora, as decisões e o critério de "pronto" de cada história estão em [docs/PRD.md](docs/PRD.md). Por causa do prazo, o plano caiu para cinco histórias.
-3. **Implementação:** pedi uma história por vez. Cada uma tem sua branch e seu pull request. O código, os testes e esta documentação foram gerados pela IA, e os commits indicam a coautoria.
+3. **Implementação:** pedi uma história por vez. Cada uma tem sua branch, e tudo entrou na `main` por pull request. O código, os testes e esta documentação foram gerados pela IA, e os commits indicam a coautoria.
 4. **Diferencial:** o `409` para evento duplicado veio depois dos essenciais.
 5. **Verificação:** a IA rodou os testes e simulou falhas no ambiente. Em uma delas, a tela ficava presa em "Carregando" com a API parada, o que levou ao ajuste dos tempos limite do nginx. Eu testei a API pelo Insomnia e conferi os dados no DynamoDB pelo DataGrip.
 6. **Revisão final:** pedi uma avaliação do projeto contra o case. Ela mostrou que números extremos causavam erro `500`, o que foi corrigido.
