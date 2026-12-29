@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -29,6 +30,10 @@ func TestParseEventValid(t *testing.T) {
 	}{
 		{"evento do enunciado", func(in *EventInput) {}},
 		{"custo zero", func(in *EventInput) { in.CostUSD = ptr(0) }},
+		{"primeiro instante aceito", func(in *EventInput) { in.Timestamp = "0001-01-01T00:00:00Z" }},
+		{"ano zero no fuso local, mas ano 1 em UTC", func(in *EventInput) { in.Timestamp = "0000-12-31T23:00:00-03:00" }},
+		{"developer_id com todos os caracteres aceitos", func(in *EventInput) { in.DeveloperID = "Ana.Souza_dev-1" }},
+		{"developer_id com 100 caracteres", func(in *EventInput) { in.DeveloperID = strings.Repeat("a", 100) }},
 		{"timestamp igual ao instante atual", func(in *EventInput) { in.Timestamp = "2026-12-15T12:00:00Z" }},
 	}
 	for _, tt := range tests {
@@ -64,6 +69,15 @@ func TestParseEventInvalid(t *testing.T) {
 		{"event_id ausente", func(in *EventInput) { in.EventID = "" }, []string{"event_id"}},
 		{"event_id não é UUID", func(in *EventInput) { in.EventID = "123" }, []string{"event_id"}},
 		{"developer_id só com espaços", func(in *EventInput) { in.DeveloperID = "  " }, []string{"developer_id"}},
+		{"developer_id com 101 caracteres", func(in *EventInput) { in.DeveloperID = strings.Repeat("a", 101) }, []string{"developer_id"}},
+		{"developer_id com barra", func(in *EventInput) { in.DeveloperID = "time/ana" }, []string{"developer_id"}},
+		{"developer_id com espaço no meio", func(in *EventInput) { in.DeveloperID = "ana souza" }, []string{"developer_id"}},
+		{"developer_id com acento", func(in *EventInput) { in.DeveloperID = "joão" }, []string{"developer_id"}},
+		{"developer_id ponto", func(in *EventInput) { in.DeveloperID = "." }, []string{"developer_id"}},
+		{"developer_id dois pontos", func(in *EventInput) { in.DeveloperID = ".." }, []string{"developer_id"}},
+		{"ano zero", func(in *EventInput) { in.Timestamp = "0000-06-15T00:00:00Z" }, []string{"timestamp"}},
+		{"fuso leva para o ano zero", func(in *EventInput) { in.Timestamp = "0001-01-01T00:00:00+01:00" }, []string{"timestamp"}},
+		{"fuso leva para ano negativo", func(in *EventInput) { in.Timestamp = "0000-01-01T00:00:00+01:00" }, []string{"timestamp"}},
 		{"tool desconhecida", func(in *EventInput) { in.Tool = "chatgpt" }, []string{"tool"}},
 		{"quantity ausente", func(in *EventInput) { in.Quantity = nil }, []string{"quantity"}},
 		{"quantity zero", func(in *EventInput) { in.Quantity = ptr(0) }, []string{"quantity"}},

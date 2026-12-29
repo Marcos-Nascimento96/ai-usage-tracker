@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"ai-usage-tracker/api/internal/service"
@@ -17,8 +18,14 @@ type errorsResponse struct {
 func (h *Handler) createEvent(w http.ResponseWriter, r *http.Request) {
 	var in service.EventInput
 	body := http.MaxBytesReader(w, r.Body, maxBodyBytes)
-	if err := json.NewDecoder(body).Decode(&in); err != nil {
+	decoder := json.NewDecoder(body)
+	if err := decoder.Decode(&in); err != nil {
 		h.writeInvalid(w, decodeError(err))
+		return
+	}
+	// Depois do objeto só pode haver espaços: a próxima leitura precisa dar EOF.
+	if _, err := decoder.Token(); err != io.EOF {
+		h.writeInvalid(w, service.FieldError{Field: "body", Message: "deve conter um único objeto JSON"})
 		return
 	}
 

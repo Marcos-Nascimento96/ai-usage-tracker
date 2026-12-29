@@ -45,7 +45,12 @@ func (s *Events) Register(ctx context.Context, in EventInput) (Event, error) {
 }
 
 // Recent lista os últimos eventos da pessoa, ou ErrNoData se não houver.
+// Um developer_id inválido retorna *ValidationError.
 func (s *Events) Recent(ctx context.Context, developerID string, limit int) ([]Event, error) {
+	developerID, idErr := parseDeveloperID(developerID)
+	if idErr != nil {
+		return nil, &ValidationError{Fields: []FieldError{*idErr}}
+	}
 	events, err := s.store.ListRecent(ctx, developerID, limit)
 	if err != nil {
 		return nil, err
@@ -57,7 +62,12 @@ func (s *Events) Recent(ctx context.Context, developerID string, limit int) ([]E
 }
 
 // Summary resume o consumo da pessoa no mês, ou ErrNoData se não houver.
+// Um developer_id inválido retorna *ValidationError.
 func (s *Events) Summary(ctx context.Context, developerID string, month time.Time) (Summary, error) {
+	developerID, idErr := parseDeveloperID(developerID)
+	if idErr != nil {
+		return Summary{}, &ValidationError{Fields: []FieldError{*idErr}}
+	}
 	events, err := s.store.ListMonth(ctx, developerID, month)
 	if err != nil {
 		return Summary{}, err

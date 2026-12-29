@@ -22,6 +22,8 @@ type fakeStore struct {
 	err      error
 	gotLimit int
 	gotMonth time.Time
+	gotCtx   context.Context
+	gotID    string
 }
 
 func (f *fakeStore) Save(_ context.Context, event service.Event) error {
@@ -37,13 +39,13 @@ func (f *fakeStore) Save(_ context.Context, event service.Event) error {
 	return nil
 }
 
-func (f *fakeStore) ListRecent(_ context.Context, _ string, limit int) ([]service.Event, error) {
-	f.gotLimit = limit
+func (f *fakeStore) ListRecent(ctx context.Context, id string, limit int) ([]service.Event, error) {
+	f.gotCtx, f.gotID, f.gotLimit = ctx, id, limit
 	return f.saved, f.err
 }
 
-func (f *fakeStore) ListMonth(_ context.Context, _ string, month time.Time) ([]service.Event, error) {
-	f.gotMonth = month
+func (f *fakeStore) ListMonth(ctx context.Context, id string, month time.Time) ([]service.Event, error) {
+	f.gotCtx, f.gotID, f.gotMonth = ctx, id, month
 	return f.saved, f.err
 }
 
@@ -77,6 +79,14 @@ func TestCreateEventSavesValidEvent(t *testing.T) {
 	}
 }
 
+func TestCreateEventAcceptsTrailingSpaces(t *testing.T) {
+	rec := postEvent(&fakeStore{}, validBody+" \r\n\t ")
+
+	if rec.Code != http.StatusCreated {
+		t.Errorf("status = %d, esperado 201; corpo: %s", rec.Code, rec.Body)
+	}
+}
+
 func TestCreateEventRejectsDuplicate(t *testing.T) {
 	store := &fakeStore{}
 	postEvent(store, validBody)
@@ -107,6 +117,11 @@ func TestCreateEventRejectsInvalidBody(t *testing.T) {
 		{"tipo errado", strings.Replace(validBody, `12.5`, `"doze"`, 1), []string{"quantity"}},
 		{"JSON malformado", `{"event_id":`, []string{"body"}},
 		{"corpo vazio", ``, []string{"body"}},
+		{"dois objetos", validBody + validBody, []string{"body"}},
+		{"texto depois do objeto", validBody + " lixo", []string{"body"}},
+		{"chave sobrando", validBody + "}", []string{"body"}},
+		{"objeto incompleto", strings.TrimSuffix(validBody, "}"), []string{"body"}},
+		{"developer_id com barra", strings.Replace(validBody, "dev-123", "time/ana", 1), []string{"developer_id"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -58,6 +58,24 @@ const (
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
+// O developer_id vai na URL e na chave do DynamoDB, por isso só aceita
+// caracteres que passam sem alteração pelo proxy e tem tamanho limitado.
+var developerIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+
+// parseDeveloperID remove os espaços das pontas e valida o ID. A mesma regra
+// vale para gravar e consultar. "." e ".." são recusados porque, numa URL,
+// significam "pasta atual" e "pasta anterior".
+func parseDeveloperID(raw string) (string, *FieldError) {
+	id := strings.TrimSpace(raw)
+	switch {
+	case id == "":
+		return "", &FieldError{Field: "developer_id", Message: required}
+	case !developerIDPattern.MatchString(id) || id == "." || id == "..":
+		return "", &FieldError{Field: "developer_id", Message: "deve ter até 100 caracteres: letras sem acento, números, ponto, hífen ou underscore"}
+	}
+	return id, nil
+}
+
 // parseEvent valida todos os campos e só então monta o Event.
 // Recebe o instante atual para que os testes não dependam do relógio.
 func parseEvent(in EventInput, now time.Time) (Event, error) {
@@ -73,9 +91,9 @@ func parseEvent(in EventInput, now time.Time) (Event, error) {
 		add("event_id", "deve ser um UUID válido")
 	}
 
-	developerID := strings.TrimSpace(in.DeveloperID)
-	if developerID == "" {
-		add("developer_id", required)
+	developerID, idErr := parseDeveloperID(in.DeveloperID)
+	if idErr != nil {
+		errs = append(errs, *idErr)
 	}
 
 	switch in.Tool {
@@ -107,6 +125,10 @@ func parseEvent(in EventInput, now time.Time) (Event, error) {
 		add("timestamp", "deve estar no formato ISO-8601, ex.: 2026-12-15T10:30:00Z")
 	} else if timestamp.After(now) {
 		add("timestamp", "não pode estar no futuro")
+	} else if timestamp.UTC().Year() < 1 {
+		// Ex.: 0001-01-01T00:00:00+01:00 cai no ano 0 em UTC. O ano -1 não pode
+		// ser lido de volta do banco, e o ano 0 é anterior ao "zero" do Go.
+		add("timestamp", "deve ser a partir do ano 0001 em UTC")
 	}
 
 	if len(errs) > 0 {
