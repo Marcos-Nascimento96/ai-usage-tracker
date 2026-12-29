@@ -8,9 +8,11 @@ Registra o consumo de ferramentas de IA (Devin, Copilot e Bedrock) e mostra quan
 
 ## Como rodar
 
-Você precisa do Docker, com as portas 4200, 4566 e 8080 livres.
+Você precisa do Git e do Docker, com as portas 4200, 4566 e 8080 livres.
 
 ```bash
+git clone https://github.com/Marcos-Nascimento96/ai-usage-tracker.git
+cd ai-usage-tracker
 docker compose up --build
 ```
 
@@ -149,6 +151,7 @@ As duas gravações acontecem em uma transação, com a condição `attribute_no
 | Arredondamento só no fim da soma | Arredondar cada evento faria sumir custos menores que um centavo |
 | `404` para mês sem dados | Segue a regra do case para pessoa sem dados. A tela mostra uma mensagem, e não um erro |
 | `400` para `limit` acima de 100 | Melhor avisar do que ajustar em silêncio |
+| `quantity` e `cost_usd` entre 0.000001 e 1 trilhão (`cost_usd` pode ser 0) | O case não define limites, mas valores extremos são recusados pelo DynamoDB |
 | `net/http`, sem framework | São quatro rotas, e a biblioteca padrão atende |
 | Proxy no nginx | Tela e API ficam na mesma origem para o navegador, sem CORS |
 | LocalStack fixado em `4.9.2` | A versão mais recente exige token de conta |
@@ -160,6 +163,8 @@ A API é configurada por variáveis de ambiente, definidas no `docker-compose.ym
 - **Tipo de dado errado:** um texto em `quantity`, por exemplo, retorna só esse erro, porque a leitura do JSON falha antes da validação.
 - **Testes de integração:** o acesso ao DynamoDB foi verificado manualmente. Eu automatizaria com o LocalStack em um pipeline de CI.
 - **Paginação:** a listagem mostra no máximo 100 eventos.
+- **Desligamento:** falta o *graceful shutdown*. Eu usaria `server.Shutdown` ao receber `SIGTERM`, para concluir as requisições em andamento.
+- **Documentação da API:** falta o OpenAPI. Os endpoints estão descritos só neste README.
 - **Dados temporários:** o LocalStack perde os dados quando o container é recriado.
 - **Autenticação:** qualquer pessoa pode consultar o consumo de outra. Em produção, seria obrigatório ter login e permissões.
 
