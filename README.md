@@ -58,7 +58,7 @@ Os testes cobrem a validação do evento, o cálculo do resumo, os status HTTP, 
 | `GET /developers/{id}/summary?month=2026-12` | Resumo do mês. Sem `month`, usa o mês corrente em UTC |
 | `GET /health` | `200` se a API acessa a tabela, ou `503` |
 
-As consultas respondem `404` quando não há dados e `400` quando um parâmetro é inválido.
+As consultas respondem `404` quando não há dados, `400` quando o `developer_id` ou um parâmetro é inválido e `503` quando o banco demora mais de 5 segundos. O `POST /events` aceita um único objeto JSON por requisição.
 
 Registrar um evento:
 
@@ -152,6 +152,9 @@ As duas gravações acontecem em uma transação, com a condição `attribute_no
 | `404` para mês sem dados | Segue a regra do case para pessoa sem dados. A tela mostra uma mensagem, e não um erro |
 | `400` para `limit` acima de 100 | Melhor avisar do que ajustar em silêncio |
 | `quantity` e `cost_usd` entre 0.000001 e 1 trilhão (`cost_usd` pode ser 0) | O case não define limites, mas valores extremos são recusados pelo DynamoDB |
+| `developer_id` com até 100 caracteres: letras sem acento, números, `.`, `_` e `-` (menos `.` e `..` sozinhos) | O ID vai na URL e na chave do DynamoDB. IDs longos causavam erro `500`, e IDs com barra não funcionavam pela tela |
+| `timestamp` a partir do ano 0001 em UTC | Uma data que virava ano -1 era gravada e depois quebrava a listagem |
+| Consultas com limite de 5 segundos | Sem ele, a API ficava presa quando o banco travava. É menor que os 10 segundos do nginx |
 | `net/http`, sem framework | São quatro rotas, e a biblioteca padrão atende |
 | Proxy no nginx | Tela e API ficam na mesma origem para o navegador, sem CORS |
 | LocalStack fixado em `4.9.2` | A versão mais recente exige token de conta |
