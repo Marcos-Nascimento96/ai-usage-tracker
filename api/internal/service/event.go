@@ -49,6 +49,13 @@ func (e *ValidationError) Error() string {
 
 const required = "é obrigatório"
 
+// Faixa aceita para quantity e cost_usd. Valores extremos, como 1e200, são
+// recusados pelo DynamoDB e virariam erro 500.
+const (
+	minNumber = 0.000001
+	maxNumber = 1_000_000_000_000
+)
+
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 // parseEvent valida todos os campos e só então monta o Event.
@@ -81,12 +88,16 @@ func parseEvent(in EventInput, now time.Time) (Event, error) {
 		add("quantity", required)
 	} else if *in.Quantity <= 0 {
 		add("quantity", "deve ser maior que 0")
+	} else if *in.Quantity < minNumber || *in.Quantity > maxNumber {
+		add("quantity", "deve estar entre 0.000001 e 1 trilhão")
 	}
 
 	if in.CostUSD == nil {
 		add("cost_usd", required)
 	} else if *in.CostUSD < 0 {
 		add("cost_usd", "deve ser maior ou igual a 0")
+	} else if *in.CostUSD != 0 && (*in.CostUSD < minNumber || *in.CostUSD > maxNumber) {
+		add("cost_usd", "deve ser 0 ou estar entre 0.000001 e 1 trilhão")
 	}
 
 	timestamp, err := time.Parse(time.RFC3339, in.Timestamp)
