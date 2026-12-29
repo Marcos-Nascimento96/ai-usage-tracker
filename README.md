@@ -170,9 +170,13 @@ A API é configurada por variáveis de ambiente, definidas no `docker-compose.ym
 
 ## Como usei IA
 
-Usei o **Claude Code** em todo o projeto:
+Usei o **Claude Code** em todo o projeto. Propus trabalhar com um PRD, um plano de ação em pequenas histórias e Git em partes, para aprender durante o processo.
 
-- **Planejamento:** pedi uma análise do case, um PRD curto e a divisão em cinco histórias, para entregar em partes dentro do prazo.
-- **Implementação:** o código, os testes e esta documentação foram gerados pela IA, uma história por vez. Cada história tem sua branch, e os commits feitos com IA indicam a coautoria.
-- **Verificação:** a IA também rodou os testes e simulou falhas no ambiente. Em uma delas, a tela ficava presa em "Carregando" com a API parada, o que levou ao ajuste dos tempos limite do nginx.
-- **Instruções para a IA:** as regras do projeto estão em [CLAUDE.md](CLAUDE.md).
+1. **Análise:** antes de criar qualquer arquivo, pedi o levantamento do case e o planejamento.
+2. **PRD:** o escopo, o que fica de fora, as decisões e o critério de "pronto" de cada história estão em [docs/PRD.md](docs/PRD.md). Por causa do prazo, o plano caiu para cinco histórias.
+3. **Implementação:** pedi uma história por vez. Cada uma tem sua branch e seu pull request. O código, os testes e esta documentação foram gerados pela IA, e os commits indicam a coautoria.
+4. **Diferencial:** o `409` para evento duplicado veio depois dos essenciais.
+5. **Verificação:** a IA rodou os testes e simulou falhas no ambiente. Em uma delas, a tela ficava presa em "Carregando" com a API parada, o que levou ao ajuste dos tempos limite do nginx. Eu testei a API pelo Insomnia e conferi os dados no DynamoDB pelo DataGrip.
+6. **Revisão final:** pedi uma avaliação do projeto contra o case. Ela mostrou que números extremos causavam erro `500`, o que foi corrigido.
+
+Não segui um SDD formal: o PRD e o critério de "pronto" fizeram o papel de especificação. As regras do projeto para a IA estão em [CLAUDE.md](CLAUDE.md).
