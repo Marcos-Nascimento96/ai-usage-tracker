@@ -1,12 +1,15 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,6 +52,12 @@ func TestQueriesStatus(t *testing.T) {
 		{"resumo sem dados", &fakeStore{}, "/developers/dev-123/summary?month=2026-12", 404},
 		{"mês em texto", storeWithEvent(), "/developers/dev-123/summary?month=abc", 400},
 		{"mês inexistente", storeWithEvent(), "/developers/dev-123/summary?month=2026-13", 400},
+		{"lista com ID inválido", storeWithEvent(), "/developers/time%2Fana/events", 400},
+		{"resumo com ID inválido", storeWithEvent(), "/developers/jo%C3%A3o/summary", 400},
+		{"ID só com espaços", storeWithEvent(), "/developers/%20/events", 400},
+		{"ID com 101 caracteres", storeWithEvent(), "/developers/" + strings.Repeat("a", 101) + "/events", 400},
+		{"banco lento na lista", &fakeStore{err: fmt.Errorf("query: %w", context.DeadlineExceeded)}, "/developers/dev-123/events", 503},
+		{"banco lento no resumo", &fakeStore{err: fmt.Errorf("query: %w", context.DeadlineExceeded)}, "/developers/dev-123/summary", 503},
 		{"falha do banco", &fakeStore{err: errors.New("timeout")}, "/developers/dev-123/summary", 500},
 	}
 	for _, tt := range tests {
@@ -73,6 +82,34 @@ func TestQueriesUseDefaults(t *testing.T) {
 	after := time.Now().UTC().Format(service.MonthLayout)
 	if got := store.gotMonth.Format(service.MonthLayout); got != before && got != after {
 		t.Errorf("mês padrão = %s, esperado o mês corrente %s", got, after)
+	}
+}
+
+func TestQueriesTrimDeveloperID(t *testing.T) {
+	for _, path := range []string{"/developers/%20dev-123%20/events", "/developers/%20dev-123%20/summary"} {
+		store := storeWithEvent()
+
+		get(store, path)
+
+		if store.gotID != "dev-123" {
+			t.Errorf("%s: ID consultado = %q, esperado dev-123", path, store.gotID)
+		}
+	}
+}
+
+func TestQueriesHaveTimeout(t *testing.T) {
+	for _, path := range []string{"/developers/dev-123/events", "/developers/dev-123/summary"} {
+		store := storeWithEvent()
+
+		get(store, path)
+
+		deadline, ok := store.gotCtx.Deadline()
+		if !ok || time.Until(deadline) > queryTimeout {
+			t.Errorf("%s: consulta sem o tempo limite", path)
+		}
+		if !errors.Is(store.gotCtx.Err(), context.Canceled) {
+			t.Errorf("%s: contexto não foi cancelado ao terminar", path)
+		}
 	}
 }
 
