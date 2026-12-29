@@ -8,9 +8,11 @@ Registra o consumo de ferramentas de IA (Devin, Copilot e Bedrock) e mostra quan
 
 ## Como rodar
 
-Você precisa do Docker, com as portas 4200, 4566 e 8080 livres.
+Você precisa do Git e do Docker, com as portas 4200, 4566 e 8080 livres.
 
 ```bash
+git clone https://github.com/Marcos-Nascimento96/ai-usage-tracker.git
+cd ai-usage-tracker
 docker compose up --build
 ```
 
@@ -149,6 +151,7 @@ As duas gravações acontecem em uma transação, com a condição `attribute_no
 | Arredondamento só no fim da soma | Arredondar cada evento faria sumir custos menores que um centavo |
 | `404` para mês sem dados | Segue a regra do case para pessoa sem dados. A tela mostra uma mensagem, e não um erro |
 | `400` para `limit` acima de 100 | Melhor avisar do que ajustar em silêncio |
+| `quantity` e `cost_usd` entre 0.000001 e 1 trilhão (`cost_usd` pode ser 0) | O case não define limites, mas valores extremos são recusados pelo DynamoDB |
 | `net/http`, sem framework | São quatro rotas, e a biblioteca padrão atende |
 | Proxy no nginx | Tela e API ficam na mesma origem para o navegador, sem CORS |
 | LocalStack fixado em `4.9.2` | A versão mais recente exige token de conta |
@@ -160,14 +163,20 @@ A API é configurada por variáveis de ambiente, definidas no `docker-compose.ym
 - **Tipo de dado errado:** um texto em `quantity`, por exemplo, retorna só esse erro, porque a leitura do JSON falha antes da validação.
 - **Testes de integração:** o acesso ao DynamoDB foi verificado manualmente. Eu automatizaria com o LocalStack em um pipeline de CI.
 - **Paginação:** a listagem mostra no máximo 100 eventos.
+- **Desligamento:** falta o *graceful shutdown*. Eu usaria `server.Shutdown` ao receber `SIGTERM`, para concluir as requisições em andamento.
+- **Documentação da API:** falta o OpenAPI. Os endpoints estão descritos só neste README.
 - **Dados temporários:** o LocalStack perde os dados quando o container é recriado.
 - **Autenticação:** qualquer pessoa pode consultar o consumo de outra. Em produção, seria obrigatório ter login e permissões.
 
 ## Como usei IA
 
-Usei o **Claude Code** em todo o projeto:
+Usei o **Claude Code** em todo o projeto. Propus trabalhar com um PRD, um plano de ação em pequenas histórias e Git em partes, para aprender durante o processo.
 
-- **Planejamento:** pedi uma análise do case, um PRD curto e a divisão em cinco histórias, para entregar em partes dentro do prazo.
-- **Implementação:** o código, os testes e esta documentação foram gerados pela IA, uma história por vez. Cada história tem sua branch, e os commits feitos com IA indicam a coautoria.
-- **Verificação:** a IA também rodou os testes e simulou falhas no ambiente. Em uma delas, a tela ficava presa em "Carregando" com a API parada, o que levou ao ajuste dos tempos limite do nginx.
-- **Instruções para a IA:** as regras do projeto estão em [CLAUDE.md](CLAUDE.md).
+1. **Análise:** antes de criar qualquer arquivo, pedi o levantamento do case e o planejamento.
+2. **PRD:** o escopo, o que fica de fora, as decisões e o critério de "pronto" de cada história estão em [docs/PRD.md](docs/PRD.md). Por causa do prazo, o plano caiu para cinco histórias.
+3. **Implementação:** pedi uma história por vez. Cada uma tem sua branch, e tudo entrou na `main` por pull request. O código, os testes e esta documentação foram gerados pela IA, e os commits indicam a coautoria.
+4. **Diferencial:** o `409` para evento duplicado veio depois dos essenciais.
+5. **Verificação:** a IA rodou os testes e simulou falhas no ambiente. Em uma delas, a tela ficava presa em "Carregando" com a API parada, o que levou ao ajuste dos tempos limite do nginx. Eu testei a API pelo Insomnia e conferi os dados no DynamoDB pelo DataGrip.
+6. **Revisão final:** pedi uma avaliação do projeto contra o case. Ela mostrou que números extremos causavam erro `500`, o que foi corrigido.
+
+Não segui um SDD formal: o PRD e o critério de "pronto" fizeram o papel de especificação. As regras do projeto para a IA estão em [CLAUDE.md](CLAUDE.md).
